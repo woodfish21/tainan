@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台南 37 行政區特產英打遊戲</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Microsoft JhengHei, sans-serif;
+            background: #1e293b;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #f8fafc;
+            padding: 20px;
+        }
+
+        /* 滿版無陰影無邊框容器 */
+        .main-container {
+            width: 100%;
+            max-width: 100%;
+            background: #1e293b;
+            padding: 20px 40px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 12px;
+        }
+        h1 { font-size: 1.8rem; color: #f8fafc; font-weight: 800; }
+
+        /* 左側地圖設定佔據畫面約 1/3 (33%) */
+        .content-grid {
+            display: grid;
+            grid-template-columns: 33% 1fr;
+            gap: 25px;
+            align-items: start;
+        }
+
+        /* 📍 地圖區塊放大 */
+        .map-wrapper {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .map-title {
+            font-size: 1rem;
+            color: #38bdf8;
+            font-weight: bold;
+            margin-bottom: 12px;
+        }
+        .tainan-svg {
+            width: 100%;
+            height: auto;
+            max-height: 520px;
+            filter: drop-shadow(0 10px 15px rgba(0,0,0,0.4));
+        }
+
+        .district-poly {
+            fill: #0f172a;
+            stroke: #ffffff;
+            stroke-width: 1.5px;
+            stroke-linejoin: round;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .district-poly:hover {
+            fill: #0369a1;
+            stroke: #38bdf8;
+            stroke-width: 2.5px;
+        }
+        .district-poly.active {
+            fill: #0284c7;
+            stroke: #38bdf8;
+            stroke-width: 3px;
+        }
+        .district-text {
+            fill: #ffffff;
+            font-size: 10px;
+            font-weight: bold;
+            cursor: pointer;
+            text-shadow: 0 0 3px #000;
+            user-select: none;
+        }
+
+        /* 🎮 遊戲區塊 */
+        .game-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            width: 100%;
+        }
+
+        .district-info {
+            background: #0f172a;
+            border-left: 4px solid #38bdf8;
+            padding: 10px 15px;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .district-info strong { color: #38bdf8; font-size: 1.1rem; }
+        .district-info span { color: #94a3b8; font-size: 0.85rem; }
+
+        .stats-bar {
+            display: flex;
+            justify-content: space-around;
+            background: #0f172a;
+            padding: 8px;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 0.95rem;
+            color: #4ade80;
+        }
+
+        .game-canvas {
+            position: relative;
+            width: 100%;
+            height: 280px;
+            background: #020617;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid #334155;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
+        }
+
+        .word-node {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transform: translateX(-50%);
+        }
+        .word-en-text {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #38bdf8;
+            letter-spacing: 2px;
+            text-shadow: 0 0 12px rgba(56, 189, 248, 0.6);
+            background: rgba(15, 23, 42, 0.9);
+            padding: 4px 12px;
+            border-radius: 8px;
+            border: 2px solid #38bdf8;
+        }
+        .word-zh-text {
+            font-size: 0.85rem;
+            color: #facc15;
+            margin-top: 4px;
+            font-weight: bold;
+            background: rgba(15, 23, 42, 0.95);
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+
+        .typing-input {
+            width: 100%;
+            font-size: 1.1rem;
+            padding: 10px;
+            text-align: center;
+            border: 2px solid #334155;
+            border-radius: 8px;
+            background: #0f172a;
+            color: #fff;
+            outline: none;
+            font-weight: bold;
+        }
+        .typing-input:focus {
+            border-color: #38bdf8;
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+        }
+
+        .btn-box { display: flex; gap: 10px; justify-content: center; }
+        button {
+            padding: 12px 28px;
+            font-size: 1rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            user-select: none;
+        }
+        .btn-start { background: #22c55e; color: white; }
+        .btn-start:hover { background: #16a34a; }
+        .btn-pause { background: #f97316; color: white; }
+        .btn-pause:hover { background: #ea580c; }
+    </style>
+</head>
+<body>
+
+    <div class="main-container">
+        <div class="header">
+            <h1>台南 37 行政區特產英打遊戲</h1>
+        </div>
+
+        <div class="content-grid">
+            <!-- 左側地圖 (放大至佔據 1/3 版面) -->
+            <div class="map-wrapper">
+                <div class="map-title">📍 點擊台南 37 行政區選擇關卡</div>
+                
+                <svg class="tainan-svg" viewBox="0 0 450 480">
+                    <!-- 北台南 -->
+                    <polygon id="poly-houbi" class="district-poly" points="160,10 220,10 240,45 180,50 150,30" onclick="selectDistrict('houbi')"/><text x="175" y="30" class="district-text" onclick="selectDistrict('houbi')">後壁</text>
+                    <polygon id="poly-baihe" class="district-poly" points="220,10 290,20 295,65 240,45" onclick="selectDistrict('baihe')"/><text x="245" y="35" class="district-text" onclick="selectDistrict('baihe')">白河</text>
+                    <polygon id="poly-yanshui" class="district-poly" points="90,45 140,45 135,85 85,80" onclick="selectDistrict('yanshui')"/><text x="100" y="68" class="district-text" onclick="selectDistrict('yanshui')">鹽水</text>
+                    <polygon id="poly-xinying" class="district-poly" points="140,45 180,50 180,85 135,85" onclick="selectDistrict('xinying')"/><text x="148" y="70" class="district-text" onclick="selectDistrict('xinying')">新營</text>
+                    <polygon id="poly-dongshan" class="district-poly" points="180,50 295,65 315,125 210,110" onclick="selectDistrict('dongshan')"/><text x="240" y="85" class="district-text" onclick="selectDistrict('dongshan')">東山</text>
+
+                    <!-- 溪北區塊 -->
+                    <polygon id="poly-beimen" class="district-poly" points="30,60 90,45 80,110 25,115" onclick="selectDistrict('beimen')"/><text x="45" y="88" class="district-text" onclick="selectDistrict('beimen')">北門</text>
+                    <polygon id="poly-xuejia" class="district-poly" points="80,110 140,115 135,150 70,145" onclick="selectDistrict('xuejia')"/><text x="92" y="132" class="district-text" onclick="selectDistrict('xuejia')">學甲</text>
+                    <polygon id="poly-liujiang" class="district-poly" points="135,85 210,110 200,140 140,115" onclick="selectDistrict('liujiang')"/><text x="155" y="112" class="district-text" onclick="selectDistrict('liujiang')">柳營</text>
+                    <polygon id="poly-liujia" class="district-poly" points="200,140 315,125 300,165 195,155" onclick="selectDistrict('liujia')"/><text x="245" y="142" class="district-text" onclick="selectDistrict('liujia')">六甲</text>
+                    <polygon id="poly-nanxi" class="district-poly" points="315,125 375,140 360,200 295,175" onclick="selectDistrict('nanxi')"/><text x="325" y="158" class="district-text" onclick="selectDistrict('nanxi')">楠西</text>
+
+                    <!-- 沿海與中台南 -->
+                    <polygon id="poly-jiangjun" class="district-poly" points="25,115 80,110 70,155 20,160" onclick="selectDistrict('jiangjun')"/><text x="32" y="138" class="district-text" onclick="selectDistrict('jiangjun')">將軍</text>
+                    <polygon id="poly-jiali" class="district-poly" points="70,155 135,150 120,190 60,185" onclick="selectDistrict('jiali')"/><text x="82" y="172" class="district-text" onclick="selectDistrict('jiali')">佳里</text>
+                    <polygon id="poly-xiaying" class="district-poly" points="140,115 200,140 195,155 135,150" onclick="selectDistrict('xiaying')"/><text x="152" y="138" class="district-text" onclick="selectDistrict('xiaying')">下營</text>
+                    <polygon id="poly-madou" class="district-poly" points="135,150 195,155 185,190 125,185" onclick="selectDistrict('madou')"/><text x="145" y="172" class="district-text" onclick="selectDistrict('madou')">麻豆</text>
+                    <polygon id="poly-guantian" class="district-poly" points="195,155 300,165 285,205 185,190" onclick="selectDistrict('guantian')"/><text x="230" y="180" class="district-text" onclick="selectDistrict('guantian')">官田</text>
+                    <polygon id="poly-xigang" class="district-poly" points="60,185 120,190 115,225 55,220" onclick="selectDistrict('xigang')"/><text x="75" y="208" class="district-text" onclick="selectDistrict('xigang')">西港</text>
+
+                    <!-- 溪南與山區 -->
+                    <polygon id="poly-qigu" class="district-poly" points="20,160 70,155 60,220 15,215" onclick="selectDistrict('qigu')"/><text x="28" y="190" class="district-text" onclick="selectDistrict('qigu')">七股</text>
+                    <polygon id="poly-annan" class="district-poly" points="55,220 125,190 120,250 40,255" onclick="selectDistrict('annan')"/><text x="70" y="238" class="district-text" onclick="selectDistrict('annan')">安南</text>
+                    <polygon id="poly-anding" class="district-poly" points="120,190 180,190 170,230 115,225" onclick="selectDistrict('anding')"/><text x="132" y="212" class="district-text" onclick="selectDistrict('anding')">安定</text>
+                    <polygon id="poly-shanhua" class="district-poly" points="180,190 240,195 230,235 170,230" onclick="selectDistrict('shanhua')"/><text x="190" y="215" class="district-text" onclick="selectDistrict('shanhua')">善化</text>
+                    <polygon id="poly-danei" class="district-poly" points="240,195 285,205 275,245 230,235" onclick="selectDistrict('danei')"/><text x="248" y="222" class="district-text" onclick="selectDistrict('danei')">大內</text>
+                    <polygon id="poly-shangshang" class="district-poly" points="230,235 275,245 265,280 220,270" onclick="selectDistrict('shangshang')"/><text x="235" y="260" class="district-text" onclick="selectDistrict('shangshang')">山上</text>
+                    <polygon id="poly-yujing" class="district-poly" points="285,205 345,190 330,255 275,245" onclick="selectDistrict('yujing')"/><text x="300" y="222" class="district-text" onclick="selectDistrict('yujing')">玉井</text>
+                    <polygon id="poly-nanhua" class="district-poly" points="375,140 435,150 420,290 330,255 360,200" onclick="selectDistrict('nanhua')"/><text x="380" y="210" class="district-text" onclick="selectDistrict('nanhua')">南化</text>
+
+                    <!-- 市區與核心溪南 -->
+                    <polygon id="poly-north" class="district-poly" points="115,225 160,225 150,265 105,265" onclick="selectDistrict('north')"/><text x="120" y="248" class="district-text" onclick="selectDistrict('north')">北區</text>
+                    <polygon id="poly-xinshi" class="district-poly" points="170,230 220,235 210,270 160,265" onclick="selectDistrict('xinshi')"/><text x="178" y="252" class="district-text" onclick="selectDistrict('xinshi')">新市</text>
+                    <polygon id="poly-xinhua" class="district-poly" points="210,270 265,280 255,320 200,315" onclick="selectDistrict('xinhua')"/><text x="220" y="298" class="district-text" onclick="selectDistrict('xinhua')">新化</text>
+                    <polygon id="poly-zuozhen" class="district-poly" points="265,280 330,255 315,330 255,320" onclick="selectDistrict('zuozhen')"/><text x="282" y="295" class="district-text" onclick="selectDistrict('zuozhen')">左鎮</text>
+                    <polygon id="poly-yongkang" class="district-poly" points="150,265 210,270 200,315 140,305" onclick="selectDistrict('yongkang')"/><text x="162" y="292" class="district-text" onclick="selectDistrict('yongkang')">永康</text>
+
+                    <!-- 府城核心市區 (預設選取中西區) -->
+                    <polygon id="poly-anping" class="district-poly" points="40,255 105,265 100,305 35,300" onclick="selectDistrict('anping')"/><text x="55" y="282" class="district-text" onclick="selectDistrict('anping')">安平</text>
+                    <polygon id="poly-west" class="district-poly active" points="105,265 150,265 140,305 100,305" onclick="selectDistrict('west')"/><text x="110" y="288" class="district-text" onclick="selectDistrict('west')">中西區</text>
+                    <polygon id="poly-east" class="district-poly" points="140,305 190,300 180,345 130,350" onclick="selectDistrict('east')"/><text x="148" y="328" class="district-text" onclick="selectDistrict('east')">東區</text>
+                    <polygon id="poly-south" class="district-poly" points="100,305 140,305 130,350 85,355" onclick="selectDistrict('south')"/><text x="102" y="330" class="district-text" onclick="selectDistrict('south')">南區</text>
+
+                    <!-- 南台南區塊 -->
+                    <polygon id="poly-rende" class="district-poly" points="85,355 130,350 125,430 75,435" onclick="selectDistrict('rende')"/><text x="90" y="395" class="district-text" onclick="selectDistrict('rende')">仁德</text>
+                    <polygon id="poly-guiren" class="district-poly" points="130,350 180,345 175,425 125,430" onclick="selectDistrict('guiren')"/><text x="140" y="390" class="district-text" onclick="selectDistrict('guiren')">歸仁</text>
+                    <polygon id="poly-guanmiao" class="district-poly" points="180,345 240,335 230,420 175,425" onclick="selectDistrict('guanmiao')"/><text x="190" y="382" class="district-text" onclick="selectDistrict('guanmiao')">關廟</text>
+                    <polygon id="poly-longqi" class="district-poly" points="240,335 325,325 305,410 230,420" onclick="selectDistrict('longqi')"/><text x="255" y="372" class="district-text" onclick="selectDistrict('longqi')">龍崎</text>
+                </svg>
+            </div>
+
+            <!-- 右側：打字遊戲面板 -->
+            <div class="game-panel">
+                <div class="district-info">
+                    <div>目前區域：<strong id="district-name">中西區</strong></div>
+                    <span id="district-desc">府城古蹟與經典美食小吃</span>
+                </div>
+
+                <div class="stats-bar">
+                    <div>題數：<span id="q-count">0</span> / 10</div>
+                    <div>得分：<span id="score">0</span></div>
+                    <div>錯過：<span id="miss-count">0</span></div>
+                </div>
+
+                <div class="game-canvas" id="game-canvas">
+                    <div id="word-node" class="word-node" style="display: none;">
+                        <div id="word-en-text" class="word-en-text">beefsoup</div>
+                        <div id="word-zh-text" class="word-zh-text">文章牛肉湯</div>
+                    </div>
+                </div>
+
+                <input type="text" id="typing-input" class="typing-input" placeholder="點擊「開始遊戲」即可開始打字..." disabled autocomplete="off" oninput="checkMatch()">
+
+                <div class="btn-box">
+                    <button id="start-btn" class="btn-start" onclick="startGame()">開始遊戲</button>
+                    <button id="pause-btn" class="btn-pause" style="display: none;" onclick="pauseGame()">暫停</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const districtData = {
+            west: { name: "中西區", desc: "府城美食大本營", foods: [{ en: "beefsoup", zh: "文章牛肉湯" }, { en: "coffin", zh: "赤崁官財板" }, { en: "tea", zh: "義豐冬瓜茶" }] },
+            anping: { name: "安平區", desc: "安平古堡與海味老街", foods: [{ en: "shrimp", zh: "周氏蝦捲" }, { en: "pudding", zh: "伊蕾特布丁" }, { en: "tofu", zh: "同記安平豆花" }] },
+            north: { name: "北區", desc: "花園夜市與古早味小吃", foods: [{ en: "nightmarket", zh: "花園夜市小吃" }, { en: "bun", zh: "傳統包子" }] },
+            east: { name: "東區", desc: "成大商圈與文青咖啡館", foods: [{ en: "coffee", zh: "文青咖啡" }, { en: "dessert", zh: "手作甜點" }] },
+            south: { name: "南區", desc: "黃金海岸與眷村小吃", foods: [{ en: "seafood", zh: "黃金海岸海鮮" }, { en: "dumpling", zh: "眷村水餃" }] },
+            annan: { name: "安南區", desc: "台江國家公園與鹿耳門", foods: [{ en: "fish", zh: "虱目魚料理" }, { en: "clam", zh: "文蛤" }] },
+
+            xinying: { name: "新營區", desc: "新營豆菜麵與鹽水意麵", foods: [{ en: "noodle", zh: "新營豆菜麵" }, { en: "duck", zh: "鹽水燻鴨" }] },
+            yanshui: { name: "鹽水區", desc: "蜂炮文化與鹽水意麵", foods: [{ en: "noodle", zh: "鹽水意麵" }, { en: "candy", zh: "冬瓜糖" }] },
+            baihe: { name: "白河區", desc: "蓮花之鄉與關子嶺溫泉", foods: [{ en: "lotus", zh: "白河蓮子" }, { en: "chicken", zh: "甕缸雞" }] },
+            houbi: { name: "後壁區", desc: "無米樂無米稻香", foods: [{ en: "rice", zh: "後壁冠軍米" }, { en: "cake", zh: "米香餅" }] },
+            dongshan: { name: "東山區", desc: "東山咖啡與鴨頭名產", foods: [{ en: "coffee", zh: "東山咖啡" }, { en: "duckhead", zh: "東山鴨頭" }] },
+            liujiang: { name: "柳營區", desc: "鮮乳之鄉與酪農區", foods: [{ en: "milk", zh: "柳營鮮乳" }, { en: "bun", zh: "鮮奶饅頭" }] },
+
+            beimen: { name: "北門區", desc: "井仔腳瓦盤鹽田與教堂", foods: [{ en: "salt", zh: "北門鹽花" }, { en: "fish", zh: "虱目魚" }] },
+            xuejia: { name: "學甲區", desc: "蜀葵花海與虱目魚丸", foods: [{ en: "fishball", zh: "學甲魚丸" }, { en: "pork", zh: "肉丸" }] },
+            jiangjun: { name: "將軍區", desc: "胡蘿蔔之鄉與紅蚵", foods: [{ en: "carrot", zh: "將軍胡蘿蔔" }, { en: "oyster", zh: "將軍蚵仔" }] },
+            qigu: { name: "七股區", desc: "七股鹽山與海鮮大餐", foods: [{ en: "shrimp", zh: "七股活海鮮" }, { en: "clam", zh: "鮮蚵文蛤" }] },
+            jiali: { name: "佳里區", desc: "牛蒡之鄉與傳統潤餅", foods: [{ en: "burrito", zh: "佳里潤餅" }, { en: "burdock", zh: "佳里牛蒡" }] },
+            xigang: { name: "西港區", desc: "胡麻文化與西港刈香", foods: [{ en: "sesame", zh: "西港胡麻油" }, { en: "pastry", zh: "古早味大餅" }] },
+
+            xiaying: { name: "下營區", desc: "蠶絲與黑豆名產", foods: [{ en: "blackbean", zh: "下營黑豆" }, { en: "duck", zh: "鵝肉料理" }] },
+            liujia: { name: "六甲區", desc: "落羽松與草埤美食", foods: [{ en: "ice", zh: "六甲媽祖廟冰" }, { en: "snail", zh: "草埤蝸牛" }] },
+            guantian: { name: "官田區", desc: "菱角之鄉與水雉園區", foods: [{ en: "chestnut", zh: "官田菱角" }, { en: "duck", zh: "菱角鴨" }] },
+            madou: { name: "麻豆區", desc: "麻豆文旦與碗粿", foods: [{ en: "pomelo", zh: "麻豆文旦" }, { en: "ricecake", zh: "阿蘭碗粿" }] },
+
+            shanhua: { name: "善化區", desc: "善化糖廠與牛墟文化", foods: [{ en: "sugar", zh: "善化糖廠冰棒" }, { en: "beef", zh: "善化溫體牛肉" }] },
+            xinshi: { name: "新市區", desc: "白蓮霧之鄉與南科", foods: [{ en: "waxapple", zh: "新市白蓮霧" }, { en: "tea", zh: "蓮霧茶" }] },
+            xinhua: { name: "新化區", desc: "新化老街與瓜瓜園", foods: [{ en: "potato", zh: "新化地瓜" }, { en: "shoot", zh: "綠竹筍" }] },
+            anding: { name: "安定區", desc: "胡麻之鄉與麻油名產", foods: [{ en: "sesame", zh: "安定胡麻油" }, { en: "sugar", zh: "古法黑糖" }] },
+            yongkang: { name: "永康區", desc: "花生糖與永康熱鬧商圈", foods: [{ en: "peanut", zh: "永康花生糖" }, { en: "noodle", zh: "大灣花生糖" }] },
+
+            danei: { name: "大內區", desc: "酪梨之鄉與天文園區", foods: [{ en: "avocado", zh: "大內酪梨" }, { en: "papaya", zh: "木瓜" }] },
+            shangshang: { name: "山上區", desc: "水道花園博物館與木瓜", foods: [{ en: "papaya", zh: "山上木瓜" }, { en: "water", zh: "水道博物館小吃" }] },
+            yujing: { name: "玉井區", desc: "芒果之鄉與冰品名店", foods: [{ en: "mango", zh: "玉井芒果冰" }, { en: "driedmango", zh: "愛文芒果乾" }] },
+            nanxi: { name: "楠西區", desc: "梅子雞與果園採果", foods: [{ en: "plum", zh: "楠西梅子雞" }, { en: "fruit", zh: "楊桃" }] },
+            nanhua: { name: "南化區", desc: "黑糖與南化水庫", foods: [{ en: "brownsugar", zh: "南化黑糖" }, { en: "mango", zh: "金煌芒果" }] },
+            zuozhen: { name: "左鎮區", desc: "化石園區與葛郁金", foods: [{ en: "arrowroot", zh: "左鎮葛郁金" }, { en: "mango", zh: "破布子" }] },
+
+            rende: { name: "仁德區", desc: "奇美博物館與仁德糖廠", foods: [{ en: "sugar", zh: "仁德糖廠冰棒" }, { en: "pastry", zh: "糕餅" }] },
+            guiren: { name: "歸仁區", desc: "釋迦之鄉與高鐵商圈", foods: [{ en: "custardapple", zh: "歸仁釋迦" }, { en: "bamboo", zh: "綠竹筍" }] },
+            guanmiao: { name: "關廟區", desc: "鳳梨之鄉與關廟麵", foods: [{ en: "pineapple", zh: "關廟鳳梨" }, { en: "noodle", zh: "手工關廟麵" }] },
+            longqi: { name: "龍崎區", desc: "竹炭之鄉與采竹節", foods: [{ en: "charcoal", zh: "龍崎竹炭" }, { en: "bamboo", zh: "竹筍料理" }] }
+        };
+
+        let currentKey = "west";
+        let currentWord = null;
+        let score = 0;
+        let missCount = 0;
+        let questionCount = 0;
+        let isPlaying = false;
+        let isPaused = false;
+
+        let posY = 0;
+        let animFrame = null;
+        let lastTime = null;
+
+        const gameCanvas = document.getElementById('game-canvas');
+        const wordNode = document.getElementById('word-node');
+        const wordEnText = document.getElementById('word-en-text');
+        const wordZhText = document.getElementById('word-zh-text');
+        const typingInput = document.getElementById('typing-input');
+
+        const districtName = document.getElementById('district-name');
+        const districtDesc = document.getElementById('district-desc');
+
+        const qCountDisplay = document.getElementById('q-count');
+        const scoreDisplay = document.getElementById('score');
+        const missDisplay = document.getElementById('miss-count');
+        const startBtn = document.getElementById('start-btn');
+        const pauseBtn = document.getElementById('pause-btn');
+
+        function selectDistrict(key) {
+            if (isPlaying) {
+                if (!confirm("切換區域將重置目前遊戲，確定嗎？")) return;
+                endGame();
+            }
+
+            currentKey = key;
+            const info = districtData[key] || { name: key, desc: "在地美食特色", foods: [{ en: "food", zh: "台南美食" }] };
+            districtName.textContent = info.name;
+            districtDesc.textContent = info.desc;
+
+            document.querySelectorAll('.district-poly').forEach(el => {
+                el.classList.remove('active');
+            });
+            const selectedPoly = document.getElementById(`poly-${key}`);
+            if (selectedPoly) {
+                selectedPoly.classList.add('active');
+            }
+        }
+
+        function spawnWord() {
+            if (questionCount >= 10) {
+                endGame();
+                return;
+            }
+
+            questionCount++;
+            qCountDisplay.textContent = questionCount;
+
+            const list = (districtData[currentKey] && districtData[currentKey].foods) ? districtData[currentKey].foods : [{ en: "tainan", zh: "美食台南" }];
+            currentWord = list[Math.floor(Math.random() * list.length)];
+
+            wordEnText.textContent = currentWord.en;
+            wordZhText.textContent = currentWord.zh;
+            typingInput.value = "";
+            typingInput.focus();
+
+            const randomX = Math.floor(Math.random() * 60) + 20;
+            wordNode.style.left = `${randomX}%`;
+
+            posY = 0;
+            wordNode.style.top = '0px';
+            wordNode.style.display = 'flex';
+
+            lastTime = performance.now();
+            if (animFrame) cancelAnimationFrame(animFrame);
+            animFrame = requestAnimationFrame(updateAnimation);
+        }
+
+        function updateAnimation(now) {
+            if (!isPlaying || isPaused) return;
+
+            const delta = (now - lastTime) / 1000;
+            lastTime = now;
+
+            const maxTop = gameCanvas.clientHeight - 55;
+            const speedPX = maxTop / 6;
+
+            posY += speedPX * delta;
+            wordNode.style.top = `${posY}px`;
+
+            if (posY >= maxTop) {
+                missCount++;
+                missDisplay.textContent = missCount;
+                spawnWord();
+            } else {
+                animFrame = requestAnimationFrame(updateAnimation);
+            }
+        }
+
+        function checkMatch() {
+            if (!isPlaying || isPaused || !currentWord) return;
+            if (typingInput.value.trim().toLowerCase() === currentWord.en.toLowerCase()) {
+                score += 10;
+                scoreDisplay.textContent = score;
+                if (animFrame) cancelAnimationFrame(animFrame);
+                spawnWord();
+            }
+        }
+
+        function startGame() {
+            isPlaying = true;
+            isPaused = false;
+            score = 0;
+            missCount = 0;
+            questionCount = 0;
+
+            scoreDisplay.textContent = 0;
+            missDisplay.textContent = 0;
+            qCountDisplay.textContent = 0;
+
+            typingInput.disabled = false;
+            startBtn.style.display = 'none';
+            pauseBtn.style.display = 'inline-block';
+            pauseBtn.textContent = '暫停';
+
+            spawnWord();
+        }
+
+        function pauseGame() {
+            if (!isPlaying) return;
+            isPaused = !isPaused;
+            if (isPaused) {
+                pauseBtn.textContent = '繼續';
+                typingInput.disabled = true;
+            } else {
+                pauseBtn.textContent = '暫停';
+                typingInput.disabled = false;
+                typingInput.focus();
+                lastTime = performance.now();
+                animFrame = requestAnimationFrame(updateAnimation);
+            }
+        }
+
+        function endGame() {
+            isPlaying = false;
+            if (animFrame) cancelAnimationFrame(animFrame);
+            wordNode.style.display = 'none';
+            typingInput.value = "";
+            typingInput.disabled = true;
+
+            startBtn.style.display = 'inline-block';
+            startBtn.textContent = '重新開始';
+            pauseBtn.style.display = 'none';
+
+            alert(`📍【${districtData[currentKey] ? districtData[currentKey].name : '台南'}】挑戰結束！\n總得分：${score} 分，錯過：${missCount} 題`);
+        }
+    </script>
+</body>
+</html>
